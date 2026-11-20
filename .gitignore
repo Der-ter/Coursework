@@ -1,0 +1,18 @@
+# секреты
+.env
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+
+# резервные копии базы
+*.bak
+
+# временные файлы Office
+~$*
+
+# выгрузки приложения для 1С (производные данные)
+exchange/oee_report_for_1c.csv
+exchange/out/

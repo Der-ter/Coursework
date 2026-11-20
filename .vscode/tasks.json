@@ -1,0 +1,15 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Запустить всё",
+      "type": "shell",
+      "command": "docker compose up --build"
+    },
+    {
+      "label": "Остановить всё",
+      "type": "shell",
+      "command": "docker compose down"
+    }
+  ]
+}
