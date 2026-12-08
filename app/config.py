@@ -1,6 +1,22 @@
-"""Настройки приложения: только из переменных окружения (пароли в коде не хранятся)."""
+"""Настройки приложения: из переменных окружения и файла .env (пароли в коде не хранятся)."""
 import os
 from dataclasses import dataclass
+from pathlib import Path
+
+
+def read_env_file(path=".env"):
+    """Простой разбор .env: строки КЛЮЧ=ЗНАЧЕНИЕ, комментарии # пропускаются. Нет файла - пустой словарь."""
+    path = Path(path)
+    if not path.exists():
+        return {}
+    result = {}
+    for line in path.read_text(encoding="utf-8-sig").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        result[key.strip()] = value.strip().strip('"').strip("'")
+    return result
 
 
 @dataclass(frozen=True)
@@ -14,8 +30,10 @@ class Settings:
 
     @classmethod
     def from_env(cls, env=None):
-        """env можно подменить словарём - так настройки проверяются в тесте."""
-        env = os.environ if env is None else env
+        """Без аргумента: .env + переменные окружения (окружение главнее).
+        Со словарём - только он (так настройки проверяются в тесте)."""
+        if env is None:
+            env = {**read_env_file(), **os.environ}
         return cls(
             db_host=env.get("DB_HOST", cls.db_host),
             db_port=int(env.get("DB_PORT", cls.db_port)),

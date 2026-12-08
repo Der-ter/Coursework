@@ -11,6 +11,7 @@ class Result:
     downtimes: list
     equipment: dict
     rejected: list
+    shifts: list
 
 
 def process(path, now):
@@ -30,7 +31,7 @@ def process(path, now):
     records, downtimes, bad = validate.validate_batch(
         data.records, data.downtimes, set(equipment), {s.code for s in data.shifts}, now)
     rejected.extend(bad)
-    return Result(records, downtimes, equipment, rejected)
+    return Result(records, downtimes, equipment, rejected, data.shifts)
 
 
 def build_report(result, by="detail"):
