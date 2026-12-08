@@ -83,4 +83,60 @@ python -m app.main calc --by shift   # группировка: detail, shift, eq
 python -m pytest -v                  # тесты
 ```
 
-Запуск через Docker и работа с PostgreSQL будут описаны позже.
+## База данных PostgreSQL (без Docker)
+
+1. Установите PostgreSQL с postgresql.org (при установке задайте пароль пользователя `postgres`).
+2. Создайте базу и пользователя (pgAdmin, Query Tool, или `psql -U postgres`):
+
+```
+CREATE USER oee_user WITH PASSWORD 'ваш_пароль';
+CREATE DATABASE oee OWNER oee_user;
+```
+
+3. В файле `.env` задайте `DB_HOST=localhost`, `DB_PORT=5432`, `DB_NAME=oee`, `DB_USER=oee_user`, `DB_PASSWORD=ваш_пароль`.
+4. Команды:
+
+```
+python -m app.main init      # создать таблицы (можно запускать повторно)
+python -m app.main import    # проверить файл и записать данные в базу
+python -m app.main export    # посчитать OEE по базе, выгрузить CSV для 1С
+```
+
+Повторный `import` того же файла не создаёт дублей: записи обновляются, простои и отклонённые строки заменяются.
+
+### ER-диаграмма
+
+```mermaid
+erDiagram
+    equipment ||--o{ production_record : "выпускает"
+    shift ||--o{ production_record : "в смене"
+    production_record ||--o{ downtime : "имеет простои"
+    equipment { int id PK
+        string code UK
+        string name
+        numeric ideal_cycle_sec }
+    shift { int id PK
+        string code UK
+        string name }
+    production_record { bigint id PK
+        int equipment_id FK
+        int shift_id FK
+        date shift_date
+        timestamp start_ts
+        timestamp end_ts
+        int total
+        int defects }
+    downtime { bigint id PK
+        bigint record_id FK
+        timestamp start_ts
+        timestamp end_ts
+        string reason }
+    rejected { bigint id PK
+        string source_file
+        string sheet
+        int row_num
+        string raw
+        string reason }
+```
+
+Запросы для отчёта: `db/queries.sql`. Запуск через Docker будет описан позже.
