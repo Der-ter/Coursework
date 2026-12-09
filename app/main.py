@@ -4,6 +4,7 @@
   init    создать таблицы в PostgreSQL (db/init.sql)
   import  проверить файл и записать данные в базу
   export  рассчитать OEE по данным из базы и выгрузить CSV для 1С
+  sync    import файла из 1С (exchange/from_1c.xlsx) и сразу export: для кнопки в 1С
 """
 import argparse
 import logging
@@ -91,12 +92,22 @@ def cmd_export(args, settings):
     return 0
 
 
+def cmd_sync(args, settings):
+    """Одна команда для 1С: загрузить выгрузку из 1С в базу и построить отчёт."""
+    args.file = args.file or str(Path(settings.exchange_dir) / "from_1c.xlsx")
+    code = cmd_import(args, settings)
+    if code != 0:
+        return code
+    return cmd_export(args, settings)
+
+
 def build_parser():
     p = argparse.ArgumentParser(prog="app.main", description="Сервис расчёта OEE")
     sub = p.add_subparsers(dest="command", required=True)
     for name, helptext in (("calc", "проверить файл и рассчитать OEE (без базы)"),
                            ("import", "записать данные из файла в базу"),
-                           ("export", "рассчитать OEE по базе и выгрузить CSV")):
+                           ("export", "рассчитать OEE по базе и выгрузить CSV"),
+                           ("sync", "import файла из 1С и сразу export")):
         sp = sub.add_parser(name, help=helptext)
         if name != "export":
             sp.add_argument("--file", help="входной xlsx (по умолчанию exchange/input_oee.xlsx)")
@@ -107,7 +118,7 @@ def build_parser():
     return p
 
 
-COMMANDS = {"calc": cmd_calc, "init": cmd_init, "import": cmd_import, "export": cmd_export}
+COMMANDS = {"calc": cmd_calc, "init": cmd_init, "import": cmd_import, "export": cmd_export, "sync": cmd_sync}
 
 
 def main(argv=None):
