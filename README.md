@@ -139,4 +139,37 @@ erDiagram
         string reason }
 ```
 
-Запросы для отчёта: `db/queries.sql`. Запуск через Docker будет описан позже.
+## Запуск через Docker
+
+Нужен Docker Desktop (проверка: `docker info`) и файл `.env` (см. `.env.example`, обязательно задайте `DB_PASSWORD`).
+
+```
+copy .env.example .env
+docker compose up --build --abort-on-container-exit
+```
+
+Команда поднимает PostgreSQL в контейнере `db`, ждёт его готовности и запускает приложение: создаёт таблицы,
+загружает образец `exchange/input_oee.xlsx`, считает OEE и выгружает CSV для 1С в папку `exchange`.
+
+Данные из 1С (файл `exchange/from_1c.xlsx`):
+
+```
+docker compose run --rm app python -m app.main import --file exchange/from_1c.xlsx
+docker compose run --rm app python -m app.main export --by shift
+```
+
+Тесты в контейнере:
+
+```
+docker compose run --rm --no-deps app pytest -q
+```
+
+| Команда | Что делает |
+|---------|-----------|
+| `docker compose down` | останавливает контейнеры, данные базы сохраняются |
+| `docker compose down -v` | то же и удаляет данные базы (чистая база с нуля) |
+| `docker compose logs db` | журнал базы |
+
+База из контейнера доступна снаружи на порту 5433 (`localhost:5433`, пользователь и пароль из `.env`).
+Папка `exchange` подключена к контейнеру томом, поэтому файлы из 1С видны приложению, а выгрузки видны 1С.
+
