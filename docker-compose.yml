@@ -1,0 +1,35 @@
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: ${DB_USER:-oee_user}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Задайте DB_PASSWORD в файле .env}
+      POSTGRES_DB: ${DB_NAME:-oee}
+    ports:
+      # 5433 снаружи, чтобы не занимать порт 5432 установленного на компьютере PostgreSQL
+      - "5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-oee_user} -d ${DB_NAME:-oee}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build: .
+    environment:
+      DB_HOST: db
+      DB_PORT: "5432"
+      DB_NAME: ${DB_NAME:-oee}
+      DB_USER: ${DB_USER:-oee_user}
+      DB_PASSWORD: ${DB_PASSWORD:?Задайте DB_PASSWORD в файле .env}
+    volumes:
+      - ./exchange:/srv/exchange
+    depends_on:
+      db:
+        condition: service_healthy
+    command: ["sh", "-c", "python -m app.main init && python -m app.main import && python -m app.main export"]
+
+volumes:
+  pgdata:

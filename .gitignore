@@ -16,3 +16,5 @@ __pycache__/
 # выгрузки приложения для 1С (производные данные)
 exchange/oee_report_for_1c.csv
 exchange/out/
+exchange/from_1c.xlsx
+exchange/sync.log
