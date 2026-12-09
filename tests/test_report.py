@@ -1,5 +1,5 @@
 import pytest
-
+from app.models import Equipment, Rejected
 from app import report
 from app.models import Equipment
 from tests.helpers import at, make_downtime, make_record
@@ -40,3 +40,10 @@ def test_csv_format_for_1c(tmp_path):
     assert raw.startswith(b"\xef\xbb\xbf")                      # UTF-8 с BOM
     first = raw.decode("utf-8-sig").splitlines()[0]
     assert first.startswith("Дата;Смена;Оборудование")
+
+def test_rejected_csv_has_no_semicolons_inside_fields(tmp_path):
+    path = tmp_path / "rejected.csv"
+    report.write_rejected_csv([Rejected("Выпуск", 5, "a; b; c", "x; y")], path)
+    line = path.read_text(encoding="utf-8-sig").splitlines()[1]
+    assert line.count(";") == 3          # ровно 4 колонки
+    assert line == "Выпуск;5;a, b, c;x, y"
