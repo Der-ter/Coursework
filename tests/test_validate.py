@@ -1,8 +1,9 @@
-from datetime import date
+from datetime import date, datetime, timedelta
 
 import pytest
 
 from app import validate
+from app.models import Equipment, Shift
 from tests.helpers import NOW, at, make_downtime, make_record
 
 EQ = {"CNC-01"}
@@ -93,3 +94,75 @@ def test_batch_duplicate_record_rejected():
     first, second = make_record(row=2), make_record(row=3)
     records, _, rejected = validate.validate_batch([first, second], [], EQ, SH, NOW)
     assert records == [first] and "дубль" in rejected[0].reason
+
+
+@pytest.mark.parametrize("start, ok", [
+    (datetime(2026, 11, 20, 8, 0), True),       # тот же день
+    (datetime(2026, 11, 20, 23, 59), True),     # последняя минута суток
+    (datetime(2026, 11, 21, 0, 0), False),      # на минуту позже
+    (datetime(2026, 11, 19, 23, 59), False),    # накануне
+    (datetime(2027, 5, 10, 8, 0), False),       # случай из отзыва: другая дата вообще
+])
+def test_shift_date_must_match_start_date(start, ok):
+    rec = make_record(start=start, end=start + timedelta(hours=8))
+    errors = check(rec)
+    assert (errors == []) == ok
+    if not ok:
+        assert any("не совпадает" in e for e in errors)
+
+
+def test_split_duplicates_keeps_first_equipment():
+    items = [Equipment("A", "Первый", 30.0, 2), Equipment("B", "Другой", 10.0, 3),
+             Equipment("A", "Второй", 5.0, 4)]
+    unique, rejected = validate.split_duplicates(items, "Оборудование")
+    assert [e.row for e in unique] == [2, 3]
+    assert unique[0].ideal_cycle_sec == 30.0           # такт первого не заменён вторым
+    assert (rejected[0].sheet, rejected[0].row) == ("Оборудование", 4)
+    assert "строке 2" in rejected[0].reason
+
+
+def test_split_duplicates_works_for_shifts():
+    unique, rejected = validate.split_duplicates([Shift("S1", "A", 2), Shift("S1", "B", 3)], "Смены")
+    assert len(unique) == 1 and rejected[0].sheet == "Смены"
+
+
+CYCLES = {"CNC-01": 60.0}
+
+
+def batch(records, downtimes=()):
+    return validate.validate_batch(records, list(downtimes), EQ, SH, NOW, CYCLES)
+
+
+@pytest.mark.parametrize("total, ok", [
+    (480, True),     # ровно 100%: 8 часов при такте 60 с
+    (481, False),    # на деталь больше возможного
+    (0, True),
+    (5000, False),   # около 1000%
+])
+def test_performance_limit(total, ok):
+    records, _, rejected = batch([make_record(total=total, defects=0)])
+    assert (len(records) == 1) == ok
+    if not ok:
+        assert "производительность" in rejected[0].reason
+
+
+def test_performance_counts_downtime():
+    # 8 часов, простой 2 часа: за 6 часов возможно 360 деталей
+    down = make_downtime(start=at(10), end=at(12))
+    records, _, _ = batch([make_record(total=360, defects=0)], [down])
+    assert len(records) == 1                           # ровно 100% - принято
+    rec = make_record(total=361, defects=0)
+    records, downs, rejected = batch([rec], [down])
+    assert records == [] and downs == []
+    assert {(r.sheet, r.row) for r in rejected} == {("Выпуск", rec.row), ("Простои", down.row)}
+
+
+def test_output_without_run_time_rejected():
+    down = make_downtime(start=at(8), end=at(16))      # простой на всю смену
+    records, _, rejected = batch([make_record(total=10, defects=0)], [down])
+    assert records == [] and "времени работы нет" in rejected[0].reason
+
+
+def test_performance_not_checked_without_ideal_cycles():
+    records, _, _ = validate.validate_batch([make_record(total=5000, defects=0)], [], EQ, SH, NOW)
+    assert len(records) == 1

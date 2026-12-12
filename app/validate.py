@@ -3,6 +3,9 @@ from collections import defaultdict
 
 from .models import Rejected
 
+MAX_PERFORMANCE = 1.0      # производительность выше 100% - признак ошибки в данных или в такте
+_TOLERANCE = 1e-9          # запас на погрешность вычислений с дробными числами
+
 
 def validate_equipment(eq):
     errors = []
@@ -28,7 +31,37 @@ def validate_record(rec, equipment_codes, shift_codes, now):
         errors.append("смена %s нет в справочнике" % rec.shift_code)
     if rec.shift_date > now.date():
         errors.append("дата смены из будущего")
+    if rec.start.date() != rec.shift_date:
+        errors.append("дата смены %s не совпадает с датой начала %s" % (rec.shift_date, rec.start.date()))
     return errors
+
+
+def split_duplicates(items, sheet):
+    """Справочник: первая строка с кодом остаётся, повторные отклоняются с причиной."""
+    first_by_code = {}
+    unique, rejected = [], []
+    for item in items:
+        first = first_by_code.get(item.code)
+        if first is None:
+            first_by_code[item.code] = item
+            unique.append(item)
+        else:
+            rejected.append(Rejected(
+                sheet, item.row, "%s; %s" % (item.code, item.name),
+                "дубль кода %s: он уже есть в строке %d" % (item.code, first.row)))
+    return unique, rejected
+
+
+def validate_performance(rec, downtime_sec, ideal_cycle_sec):
+    """Производительность выше 100% невозможна: выпуск больше, чем при идеальном такте."""
+    run_sec = (rec.end - rec.start).total_seconds() - downtime_sec
+    if run_sec <= 0:
+        return ["выпуск указан, а времени работы нет"] if rec.total > 0 else []
+    performance = ideal_cycle_sec * rec.total / run_sec
+    if performance > MAX_PERFORMANCE + _TOLERANCE:
+        return ["производительность %.0f%% выше 100%%: выпуск больше возможного при идеальном такте"
+                % (performance * 100)]
+    return []
 
 
 def validate_downtime(dt, rec):
@@ -67,8 +100,12 @@ def _describe(obj):
         obj.start.strftime("%d.%m.%Y %H:%M"), obj.end.strftime("%d.%m.%Y %H:%M"))
 
 
-def validate_batch(records, downtimes, equipment_codes, shift_codes, now):
-    """Проверяет весь пакет. Возвращает (годные записи, годные простои, отклонённые)."""
+def validate_batch(records, downtimes, equipment_codes, shift_codes, now, ideal_cycles=None):
+    """Проверяет весь пакет. Возвращает (годные записи, годные простои, отклонённые).
+
+    ideal_cycles - словарь {код оборудования: идеальный такт, с}. Если он передан,
+    дополнительно проверяется, что производительность не выше 100%.
+    """
     rejected = []
     good_records = {}
     for rec in records:
@@ -97,6 +134,28 @@ def validate_batch(records, downtimes, equipment_codes, shift_codes, now):
         good_downtimes.extend(accepted)
         for dt, errors in bad:
             rejected.append(Rejected("Простои", dt.row, _describe(dt), "; ".join(errors)))
+
+    if ideal_cycles is not None:
+        down_sec = defaultdict(float)
+        for dt in good_downtimes:
+            down_sec[dt.key] += (dt.end - dt.start).total_seconds()
+        too_fast = {}
+        for key, rec in list(good_records.items()):
+            if rec.equipment_code not in ideal_cycles:
+                continue
+            errors = validate_performance(rec, down_sec[key], ideal_cycles[rec.equipment_code])
+            if errors:
+                rejected.append(Rejected("Выпуск", rec.row, _describe(rec), "; ".join(errors)))
+                too_fast[key] = rec
+                del good_records[key]
+        kept = []
+        for dt in good_downtimes:
+            if dt.key in too_fast:
+                rejected.append(Rejected("Простои", dt.row, _describe(dt),
+                                         "запись выпуска (строка %d) отклонена" % too_fast[dt.key].row))
+            else:
+                kept.append(dt)
+        good_downtimes = kept
 
     rejected.sort(key=lambda r: (r.sheet, r.row))
     return list(good_records.values()), good_downtimes, rejected

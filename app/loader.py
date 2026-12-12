@@ -118,8 +118,8 @@ def load_input(path):
         out = LoadResult()
         builders = {
             "equipment": (out.equipment, lambda r, n: Equipment(
-                _code(r["Код"]), _text(r["Наименование"]), _float(r["Идеальный такт, сек"]))),
-            "shifts": (out.shifts, lambda r, n: Shift(_code(r["Код"]), _text(r["Наименование"]))),
+                _code(r["Код"]), _text(r["Наименование"]), _float(r["Идеальный такт, сек"]), n)),
+            "shifts": (out.shifts, lambda r, n: Shift(_code(r["Код"]), _text(r["Наименование"]), n)),
             "records": (out.records, lambda r, n: ProductionRecord(
                 n, _date(r["Дата"]), _code(r["Смена"]), _code(r["Оборудование"]),
                 _datetime(r["Начало"]), _datetime(r["Конец"]), _int(r["Выпуск"]), _int(r["Брак"]))),

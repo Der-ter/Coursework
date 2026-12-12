@@ -94,4 +94,5 @@ def write_rejected_csv(rejected, path):
         w = csv.writer(f, delimiter=";")
         w.writerow(["Лист", "Строка", "Данные", "Причина"])
         for r in rejected:
-             w.writerow([r.sheet, r.row, r.raw.replace(";", ","), r.reason.replace(";", ",")])
+            # ";" внутри текста заменяется, иначе 1С разобьёт строку не по тем колонкам
+            w.writerow([r.sheet, r.row, r.raw.replace(";", ","), r.reason.replace(";", ",")])

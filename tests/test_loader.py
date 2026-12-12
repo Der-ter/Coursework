@@ -75,3 +75,26 @@ def test_pipeline_rejects_zero_cycle_equipment(tmp_path):
     result = pipeline.process(path, NOW)
     # станок отклонён, поэтому запись выпуска по нему тоже отклонена
     assert {r.sheet for r in result.rejected} == {"Оборудование", "Выпуск"}
+
+
+def test_pipeline_rejects_duplicate_equipment_code(tmp_path):
+    rows = [["CNC-01", "Станок", 30], ["cnc-01", "Станок копия", 1]]
+    result = pipeline.process(make_file(tmp_path / "g.xlsx", equipment_rows=rows), NOW)
+    assert result.equipment["CNC-01"].ideal_cycle_sec == 30.0     # второй не заменил первый
+    dup = [r for r in result.rejected if r.sheet == "Оборудование"]
+    assert len(dup) == 1 and dup[0].row == 3 and "строке 2" in dup[0].reason
+
+
+def test_pipeline_rejects_start_date_mismatch(tmp_path):
+    rec = [["01.11.2026", "S1", "CNC-01", "10.05.2027 08:00", "10.05.2027 16:00", 100, 0]]
+    result = pipeline.process(make_file(tmp_path / "h.xlsx", records=rec), NOW)
+    assert result.records == []
+    assert "не совпадает" in result.rejected[0].reason
+
+
+def test_pipeline_rejects_performance_above_100_percent(tmp_path):
+    # такт 30,5 с: за 8 часов максимум 944 детали, указано 5000
+    rec = [["20.11.2026", "S1", "CNC-01", "20.11.2026 08:00", "20.11.2026 16:00", 5000, 0]]
+    result = pipeline.process(make_file(tmp_path / "i.xlsx", records=rec), NOW)
+    assert result.records == []
+    assert "производительность" in result.rejected[0].reason
