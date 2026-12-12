@@ -19,19 +19,24 @@ def process(path, now):
     data = loader.load_input(path)
     rejected = list(data.rejected)
 
-    equipment = {}
+    valid_equipment = []
     for eq in data.equipment:
         errors = validate.validate_equipment(eq)
         if errors:
-            rejected.append(Rejected("Оборудование", 0, "%s; %s" % (eq.code, eq.name),
-                                            "; ".join(errors)))
+            rejected.append(Rejected("Оборудование", eq.row, "%s; %s" % (eq.code, eq.name), "; ".join(errors)))
         else:
-            equipment[eq.code] = eq
+            valid_equipment.append(eq)
+    unique_equipment, dup_equipment = validate.split_duplicates(valid_equipment, "Оборудование")
+    shifts, dup_shifts = validate.split_duplicates(data.shifts, "Смены")
+    rejected.extend(dup_equipment)
+    rejected.extend(dup_shifts)
+    equipment = {eq.code: eq for eq in unique_equipment}
 
     records, downtimes, bad = validate.validate_batch(
-        data.records, data.downtimes, set(equipment), {s.code for s in data.shifts}, now)
+        data.records, data.downtimes, set(equipment), {s.code for s in shifts}, now,
+        {code: eq.ideal_cycle_sec for code, eq in equipment.items()})
     rejected.extend(bad)
-    return Result(records, downtimes, equipment, rejected, data.shifts)
+    return Result(records, downtimes, equipment, rejected, shifts)
 
 
 def build_report(result, by="detail"):

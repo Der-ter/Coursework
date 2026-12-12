@@ -8,12 +8,14 @@ class Equipment:
     code: str
     name: str
     ideal_cycle_sec: float  # идеальный такт: секунд на одну деталь
+    row: int = 0            # номер строки в Excel
 
 
 @dataclass(frozen=True)
 class Shift:
     code: str
     name: str
+    row: int = 0
 
 
 @dataclass(frozen=True)
