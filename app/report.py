@@ -39,12 +39,15 @@ def aggregate(records, downtimes, equipment, by=GROUPINGS["detail"]):
 
     sums = {}
     for rec in records:
-        eq = equipment[rec.equipment_code]
+        # такт, с которым запись была проверена, а не текущий такт справочника: иначе новая загрузка
+        # с другим тактом меняет производительность старых записей
+        cycle = rec.ideal_cycle_sec if rec.ideal_cycle_sec is not None \
+            else equipment[rec.equipment_code].ideal_cycle_sec
         key = tuple(getattr(rec, field) for field in by)
         acc = sums.setdefault(key, [0.0, 0.0, 0.0, 0, 0])
         acc[0] += (rec.end - rec.start).total_seconds()
         acc[1] += down_by_key[rec.key]
-        acc[2] += oee.ideal_time(eq.ideal_cycle_sec, rec.total)
+        acc[2] += oee.ideal_time(cycle, rec.total)
         acc[3] += rec.total
         acc[4] += rec.defects
 

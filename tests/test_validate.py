@@ -166,3 +166,12 @@ def test_output_without_run_time_rejected():
 def test_performance_not_checked_without_ideal_cycles():
     records, _, _ = validate.validate_batch([make_record(total=5000, defects=0)], [], EQ, SH, NOW)
     assert len(records) == 1
+
+
+@pytest.mark.parametrize("cycle", [float("nan"), float("inf"), float("-inf"), 0.0, -1.0])
+def test_equipment_cycle_must_be_finite_and_positive(cycle):
+    assert validate.validate_equipment(Equipment("A", "Станок", cycle, 2)) != []
+
+
+def test_equipment_with_normal_cycle_is_valid():
+    assert validate.validate_equipment(Equipment("A", "Станок", 30.5, 2)) == []

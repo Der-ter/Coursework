@@ -83,13 +83,15 @@ def save_import(conn, result, source):
         for rec in result.records:
             cur.execute(
                 "INSERT INTO production_record "
-                "(equipment_id, shift_id, shift_date, start_ts, end_ts, total, defects) "
-                "VALUES (%s, %s, %s, %s, %s, %s, %s) "
+                "(equipment_id, shift_id, shift_date, start_ts, end_ts, total, defects, ideal_cycle_sec) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s) "
                 "ON CONFLICT (shift_date, shift_id, equipment_id) DO UPDATE SET "
                 "start_ts = EXCLUDED.start_ts, end_ts = EXCLUDED.end_ts, "
-                "total = EXCLUDED.total, defects = EXCLUDED.defects RETURNING id",
+                "total = EXCLUDED.total, defects = EXCLUDED.defects, "
+                "ideal_cycle_sec = EXCLUDED.ideal_cycle_sec RETURNING id",
                 (eq_ids[rec.equipment_code], sh_ids[rec.shift_code], rec.shift_date,
-                 rec.start, rec.end, rec.total, rec.defects))
+                 rec.start, rec.end, rec.total, rec.defects,
+                 result.equipment[rec.equipment_code].ideal_cycle_sec))
             record_id = cur.fetchone()[0]
             # простои записи заменяются целиком: так повторная загрузка не плодит дубли
             cur.execute("DELETE FROM downtime WHERE record_id = %s", (record_id,))
@@ -116,11 +118,12 @@ def load_for_report(conn):
     equipment = {c: Equipment(c, n, float(t)) for c, n, t in cur.fetchall()}
 
     cur.execute(
-        "SELECT r.id, r.shift_date, s.code, e.code, r.start_ts, r.end_ts, r.total, r.defects "
+        "SELECT r.id, r.shift_date, s.code, e.code, r.start_ts, r.end_ts, r.total, r.defects, "
+        "COALESCE(r.ideal_cycle_sec, e.ideal_cycle_sec) "
         "FROM production_record r "
         "JOIN shift s ON s.id = r.shift_id JOIN equipment e ON e.id = r.equipment_id "
         "ORDER BY r.shift_date, s.code, e.code")
-    records = [ProductionRecord(*row) for row in cur.fetchall()]
+    records = [ProductionRecord(*row[:8], float(row[8])) for row in cur.fetchall()]
 
     cur.execute(
         "SELECT d.id, r.shift_date, s.code, e.code, d.start_ts, d.end_ts, d.reason "

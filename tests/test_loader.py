@@ -98,3 +98,26 @@ def test_pipeline_rejects_performance_above_100_percent(tmp_path):
     result = pipeline.process(make_file(tmp_path / "i.xlsx", records=rec), NOW)
     assert result.records == []
     assert "производительность" in result.rejected[0].reason
+
+
+def test_incomplete_row_with_empty_cell_is_rejected(tmp_path):
+    rec = [["20.11.2026", "S1", "CNC-01", "20.11.2026 08:00", "20.11.2026 16:00", None, 0]]
+    data = loader.load_input(make_file(tmp_path / "j.xlsx", records=rec))
+    assert data.records == []
+    assert data.rejected[0].row == 2 and "не число" in data.rejected[0].reason
+
+
+def test_file_with_only_headers_gives_empty_result(tmp_path):
+    result = pipeline.process(make_file(tmp_path / "k.xlsx", records=[], equipment_rows=[]), NOW)
+    assert result.records == [] and result.downtimes == [] and result.rejected == []
+    assert pipeline.build_report(result) == []
+
+
+@pytest.mark.parametrize("cycle", ["nan", "NaN", "inf", "-inf", "1e999", float("nan"), float("inf")])
+def test_loader_rejects_non_finite_cycle(tmp_path, cycle):
+    path = make_file(tmp_path / "n.xlsx", equipment_rows=[["CNC-01", "Станок", cycle]])
+    result = pipeline.process(path, NOW)
+    assert result.equipment == {}
+    assert any(r.sheet == "Оборудование" and "не число" in r.reason for r in result.rejected)
+    assert result.records == [] or all(r.equipment_code != "CNC-01" for r in result.records)
+    assert all(row.result.oee == row.result.oee for row in pipeline.build_report(result))   # нет nan в отчёте

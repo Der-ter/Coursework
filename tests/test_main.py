@@ -26,3 +26,8 @@ def test_sync_skips_export_if_import_failed():
             patch.object(main, "cmd_export", lambda a, s: calls.append("export") or 0):
         assert main.cmd_sync(args, Settings()) == 2
     assert calls == []
+
+
+def test_calc_with_missing_file_returns_error_code(tmp_path):
+    args = main.build_parser().parse_args(["calc", "--file", str(tmp_path / "нет.xlsx")])
+    assert main.cmd_calc(args, Settings(exchange_dir=str(tmp_path))) == 2

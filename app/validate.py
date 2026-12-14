@@ -1,4 +1,5 @@
 """Правила проверки данных. Чистые функции: данные на входе, список ошибок на выходе."""
+import math
 from collections import defaultdict
 
 from .models import Rejected
@@ -9,7 +10,9 @@ _TOLERANCE = 1e-9          # запас на погрешность вычисл
 
 def validate_equipment(eq):
     errors = []
-    if eq.ideal_cycle_sec <= 0:
+    if not math.isfinite(eq.ideal_cycle_sec):
+        errors.append("идеальный такт должен быть числом")
+    elif eq.ideal_cycle_sec <= 0:
         errors.append("идеальный такт должен быть больше нуля")
     return errors
 

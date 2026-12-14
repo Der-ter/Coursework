@@ -29,6 +29,7 @@ class ProductionRecord:
     end: datetime
     total: int              # выпуск, шт
     defects: int            # брак, шт
+    ideal_cycle_sec: float = None  # такт, действовавший при проверке записи (None - брать из справочника)
 
     @property
     def key(self):

@@ -4,6 +4,7 @@
 Строка, которую не удалось разобрать, не роняет загрузку: она попадает
 в список отклонённых с номером строки и причиной.
 """
+import math
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
@@ -72,12 +73,13 @@ def _date(v):
 def _float(v):
     if isinstance(v, bool) or v is None:
         raise ValueError("не число: %r" % (v,))
-    if isinstance(v, (int, float)):
-        return float(v)
     try:
-        return float(str(v).strip().replace(",", "."))
+        f = float(v) if isinstance(v, (int, float)) else float(str(v).strip().replace(",", "."))
     except ValueError:
         raise ValueError("не число: %r" % (v,))
+    if not math.isfinite(f):  # 'nan' и 'inf' float() разбирает как числа, но считать с ними нельзя
+        raise ValueError("не число: %r" % (v,))
+    return f
 
 
 def _int(v):
