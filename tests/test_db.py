@@ -1,9 +1,14 @@
 """Тесты слоя базы без настоящей базы: заглушка вместо соединения."""
+import sys
+import types
+from datetime import date, datetime
+from decimal import Decimal
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 
-from app import db
+from app import db, report
 from app.config import Settings, read_env_file
 from app.models import Equipment, Rejected, Shift
 from app.pipeline import Result
@@ -56,8 +61,8 @@ def test_split_script_drops_comments_and_empty_parts():
 
 def test_init_sql_is_idempotent_and_splits_cleanly():
     statements = db.split_script(Path("db/init.sql").read_text(encoding="utf-8"))
-    assert len(statements) == 6
-    assert all(s.startswith("CREATE") and "IF NOT EXISTS" in s for s in statements)
+    assert len(statements) == 7
+    assert all(s.startswith(("CREATE", "ALTER")) and "IF NOT EXISTS" in s for s in statements)
 
 
 def test_save_import_commits_and_writes_all_parts():
@@ -103,3 +108,55 @@ def test_read_env_file_missing_returns_empty(tmp_path):
 def test_settings_from_env_dict():
     s = Settings.from_env({"DB_HOST": "db", "DB_PORT": "5433", "DB_PASSWORD": "x"})
     assert (s.db_host, s.db_port, s.db_password, s.db_name) == ("db", 5433, "x", "oee")
+
+
+def test_connect_retries_and_raises_db_error_when_server_is_down():
+    attempts = []
+
+    def refuse(**kwargs):
+        attempts.append(kwargs["host"])
+        raise OSError("нет связи")
+
+    driver = types.ModuleType("pg8000")
+    dbapi = types.ModuleType("pg8000.dbapi")
+    dbapi.connect = refuse
+    driver.dbapi = dbapi
+    with patch.dict(sys.modules, {"pg8000": driver, "pg8000.dbapi": dbapi}):
+        with pytest.raises(db.DbError, match="не удалось подключиться"):
+            db.connect(Settings(db_password="x"), attempts=3, pause=0, sleep=lambda s: None)
+    assert len(attempts) == 3
+
+
+def test_save_import_stores_ideal_cycle_with_record():
+    conn = FakeConn()
+    db.save_import(conn, make_result(), "f.xlsx")
+    sql, params = next((s, p) for s, p in conn.log if s.startswith("INSERT INTO production_record"))
+    assert "ideal_cycle_sec = EXCLUDED.ideal_cycle_sec" in sql
+    assert params[-1] == 30.0        # такт станка из файла на момент проверки
+
+
+def test_load_for_report_takes_cycle_from_record_not_from_directory():
+    class Cur:
+        def __init__(self):
+            self.last = ""
+
+        def execute(self, sql, params=()):
+            self.last = sql
+
+        def fetchall(self):
+            if "FROM equipment" in self.last and "production_record" not in self.last:
+                return [("CNC-01", "Станок", 90)]          # в справочнике уже новый такт
+            if "FROM production_record" in self.last:
+                return [(1, date(2026, 11, 20), "S1", "CNC-01", datetime(2026, 11, 20, 8),
+                         datetime(2026, 11, 20, 16), 480, 0, Decimal("60.000"))]   # запись проверена при такте 60
+            return []
+
+    class Conn:
+        def cursor(self):
+            return Cur()
+
+    records, _, equipment = db.load_for_report(Conn())
+    assert equipment["CNC-01"].ideal_cycle_sec == 90.0
+    assert records[0].ideal_cycle_sec == 60.0
+    row = report.aggregate(records, [], equipment)[0]
+    assert row.result.performance == pytest.approx(1.0)       # а не 1.5

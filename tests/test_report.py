@@ -48,3 +48,14 @@ def test_rejected_csv_has_no_semicolons_inside_fields(tmp_path):
     line = path.read_text(encoding="utf-8-sig").splitlines()[1]
     assert line.count(";") == 3          # ровно 4 колонки
     assert line == "Выпуск;5;a, b, c;x, y"
+
+
+def test_aggregate_uses_cycle_stored_in_record():
+    # такт станка потом изменили с 60 на 90 с: старая запись (480 деталей за 8 ч при такте 60 с) остаётся на 100%
+    eq_now = {"CNC-01": Equipment("CNC-01", "Станок", 90.0)}
+    old = make_record(row=2, total=480, defects=0, ideal_cycle_sec=60.0)
+    rows = report.aggregate([old], [], eq_now)
+    assert rows[0].result.performance == pytest.approx(1.0)       # а не 1.5
+    # запись без слепка такта (старая база) считается по справочнику
+    legacy = make_record(row=2, total=480, defects=0)
+    assert report.aggregate([legacy], [], eq_now)[0].result.performance == pytest.approx(1.5)

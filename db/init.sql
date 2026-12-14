@@ -30,6 +30,11 @@ CREATE TABLE IF NOT EXISTS production_record (
     UNIQUE (shift_date, shift_id, equipment_id)
 );
 
+-- Такт, с которым запись была проверена: смена такта в справочнике не меняет старые записи.
+-- Для баз, созданных раньше, колонка добавляется здесь, у старых записей она пустая (берётся такт справочника)
+ALTER TABLE production_record
+    ADD COLUMN IF NOT EXISTS ideal_cycle_sec NUMERIC(10,3) CHECK (ideal_cycle_sec > 0);
+
 CREATE TABLE IF NOT EXISTS downtime (
     id        BIGSERIAL PRIMARY KEY,
     record_id BIGINT       NOT NULL REFERENCES production_record (id) ON DELETE CASCADE,
